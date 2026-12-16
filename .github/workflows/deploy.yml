@@ -26,6 +26,8 @@ jobs:
 
       - name: Deploy to DEV (PR)
         if: github.event_name == 'pull_request'          # PR のときだけ
+        env:
+          SNOWFLAKE_USER: GHA_MLOPS_LAB_PR                # PR の OIDC subject（...:pull_request）用のユーザー。DEV だけに書ける
         run: snow sql -x -f sql/deploy_env.sql -D "env=DEVDT" -D "lag=60 minutes"
 
       - name: Deploy to PROD (merge)
