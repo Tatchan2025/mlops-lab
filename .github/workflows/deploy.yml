@@ -1,5 +1,7 @@
 name: Deploy to Snowflake
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
 
@@ -10,21 +12,24 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: GHA_MLOPS_LAB
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
       - uses: snowflakedb/snowflake-actions@v3
         with:
           use-oidc: true
           cli-version: "3.16"
 
-      - name: Validate & Deploy
+      - name: Deploy to DEV (PR)
+        if: github.event_name == 'pull_request'          # PR のときだけ
         env:
-          SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
-          SNOWFLAKE_USER: GHA_MLOPS_LAB
-        run: |
-          snow connection test -x
-          snow sql -x -f sql/validate.sql
-          snow sql -x -f sql/deploy.sql
+          SNOWFLAKE_USER: GHA_MLOPS_LAB_PR                # PR の OIDC subject（...:pull_request）用のユーザー。DEV だけに書ける
+        run: snow sql -x -f sql/deploy_env.sql -D "env=DEVDT" -D "lag=60 minutes"
+
+      - name: Deploy to PROD (merge)
+        if: github.event_name == 'push'                  # main に入ったときだけ
+        run: snow sql -x -f sql/deploy_env.sql -D "env=PROD" -D "lag=5 minutes"
